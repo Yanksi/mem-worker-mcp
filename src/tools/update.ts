@@ -6,7 +6,7 @@ import type { UpdatePatch } from "../mem0/types.js";
 import { toToolError } from "../presentation/error.js";
 import { toMemoryView } from "../presentation/memory.js";
 import { toToolSuccess } from "../presentation/result.js";
-import { memoryViewSchema, updateInputSchema } from "./schemas.js";
+import { updateInputSchema, updateToolOutputSchema } from "./schemas.js";
 import { updateAnnotations } from "./shared.js";
 import type { Mem0Operations } from "./types.js";
 
@@ -39,7 +39,7 @@ export function registerUpdate(
       description:
         "Revise the content, metadata, or both for a known project memory. Prefer this over adding a contradictory memory.",
       inputSchema: updateInputSchema,
-      outputSchema: memoryViewSchema,
+      outputSchema: updateToolOutputSchema,
       annotations: updateAnnotations,
     },
     (input) => handleUpdate(client, input),

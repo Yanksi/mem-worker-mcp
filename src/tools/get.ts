@@ -5,7 +5,7 @@ import type { z } from "zod";
 import { toToolError } from "../presentation/error.js";
 import { toMemoryView } from "../presentation/memory.js";
 import { toToolSuccess } from "../presentation/result.js";
-import { getInputSchema, memoryViewSchema } from "./schemas.js";
+import { getInputSchema, getToolOutputSchema } from "./schemas.js";
 import { readAnnotations } from "./shared.js";
 import type { Mem0Operations } from "./types.js";
 
@@ -31,7 +31,7 @@ export function registerGet(server: McpServer, client: Mem0Operations): void {
       description:
         "Retrieve one known, fixed-scope project memory by its opaque ID.",
       inputSchema: getInputSchema,
-      outputSchema: memoryViewSchema,
+      outputSchema: getToolOutputSchema,
       annotations: readAnnotations,
     },
     (input) => handleGet(client, input),

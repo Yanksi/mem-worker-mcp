@@ -4,7 +4,7 @@ import type { z } from "zod";
 
 import { toToolError } from "../presentation/error.js";
 import { toToolSuccess } from "../presentation/result.js";
-import { forgetInputSchema, forgetOutputSchema } from "./schemas.js";
+import { forgetInputSchema, forgetToolOutputSchema } from "./schemas.js";
 import { forgetAnnotations } from "./shared.js";
 import type { Mem0Operations } from "./types.js";
 
@@ -33,7 +33,7 @@ export function registerForget(
       description:
         "Soft-delete one project memory only when the user clearly asks to delete or forget it.",
       inputSchema: forgetInputSchema,
-      outputSchema: forgetOutputSchema,
+      outputSchema: forgetToolOutputSchema,
       annotations: forgetAnnotations,
     },
     (input) => handleForget(client, input),

@@ -5,7 +5,7 @@ import type { z } from "zod";
 import { toToolError } from "../presentation/error.js";
 import { toMemoryView } from "../presentation/memory.js";
 import { toToolSuccess } from "../presentation/result.js";
-import { recentInputSchema, recentOutputSchema } from "./schemas.js";
+import { recentInputSchema, recentToolOutputSchema } from "./schemas.js";
 import { readAnnotations } from "./shared.js";
 import type { Mem0Operations } from "./types.js";
 
@@ -41,7 +41,7 @@ export function registerRecent(
       description:
         "Return a deterministic bounded window of recently created active project memories, not complete history.",
       inputSchema: recentInputSchema,
-      outputSchema: recentOutputSchema,
+      outputSchema: recentToolOutputSchema,
       annotations: readAnnotations,
     },
     (input) => handleRecent(client, input),

@@ -5,7 +5,7 @@ import type { z } from "zod";
 import { toToolError } from "../presentation/error.js";
 import { toMemoryView } from "../presentation/memory.js";
 import { toToolSuccess } from "../presentation/result.js";
-import { rememberInputSchema, rememberOutputSchema } from "./schemas.js";
+import { rememberInputSchema, rememberToolOutputSchema } from "./schemas.js";
 import { rememberAnnotations } from "./shared.js";
 import type { Mem0Operations } from "./types.js";
 
@@ -47,7 +47,7 @@ export function registerRemember(
       description:
         "Store durable project facts, decisions, constraints, corrections, or preferences; never store secrets, transcripts, logs, speculation, or copied tool output.",
       inputSchema: rememberInputSchema,
-      outputSchema: rememberOutputSchema,
+      outputSchema: rememberToolOutputSchema,
       annotations: rememberAnnotations,
     },
     (input) => handleRemember(client, input),

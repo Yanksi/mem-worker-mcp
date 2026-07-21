@@ -9,11 +9,18 @@ import { handleReflect } from "../../src/tools/reflect.js";
 import { registerMemoryTools } from "../../src/tools/register.js";
 import { handleRemember } from "../../src/tools/remember.js";
 import {
+  forgetToolOutputSchema,
+  getToolOutputSchema,
   metadataSchema,
   recentInputSchema,
+  recentToolOutputSchema,
+  reflectToolOutputSchema,
   rememberInputSchema,
+  rememberToolOutputSchema,
   searchInputSchema,
+  searchToolOutputSchema,
   updateInputSchema,
+  updateToolOutputSchema,
 } from "../../src/tools/schemas.js";
 import { handleSearch } from "../../src/tools/search.js";
 import type { Mem0Operations } from "../../src/tools/types.js";
@@ -88,6 +95,38 @@ describe("tool input schemas", () => {
     expect(
       updateInputSchema.safeParse({ id: "memory-1", metadata: {} }).success,
     ).toBe(true);
+  });
+
+  it("allows the common structured error through every advertised output schema", () => {
+    const error = {
+      error: {
+        code: "NOT_FOUND",
+        message: "Memory not found",
+        retryable: false,
+        http_status: 404,
+      },
+    };
+    for (const schema of [
+      searchToolOutputSchema,
+      reflectToolOutputSchema,
+      rememberToolOutputSchema,
+      getToolOutputSchema,
+      recentToolOutputSchema,
+      updateToolOutputSchema,
+      forgetToolOutputSchema,
+    ]) {
+      expect(schema.safeParse(error).success).toBe(true);
+    }
+  });
+
+  it("rejects incomplete success values in advertised output schemas", () => {
+    expect(searchToolOutputSchema.safeParse({}).success).toBe(false);
+    expect(getToolOutputSchema.safeParse({ id: "memory-1" }).success).toBe(
+      false,
+    );
+    expect(
+      rememberToolOutputSchema.safeParse({ status: "completed" }).success,
+    ).toBe(false);
   });
 });
 

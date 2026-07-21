@@ -5,7 +5,7 @@ import type { z } from "zod";
 import { toToolError } from "../presentation/error.js";
 import { toReflectView } from "../presentation/reflect.js";
 import { toToolSuccess } from "../presentation/result.js";
-import { reflectInputSchema, reflectOutputSchema } from "./schemas.js";
+import { reflectInputSchema, reflectToolOutputSchema } from "./schemas.js";
 import { readAnnotations } from "./shared.js";
 import type { Mem0Operations } from "./types.js";
 
@@ -37,7 +37,7 @@ export function registerReflect(
       description:
         "Use graph-connected evidence for multi-hop relationship questions when semantic search alone is insufficient.",
       inputSchema: reflectInputSchema,
-      outputSchema: reflectOutputSchema,
+      outputSchema: reflectToolOutputSchema,
       annotations: readAnnotations,
     },
     (input) => handleReflect(client, input),

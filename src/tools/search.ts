@@ -5,7 +5,7 @@ import type { z } from "zod";
 import { toToolError } from "../presentation/error.js";
 import { toMemoryView } from "../presentation/memory.js";
 import { toToolSuccess } from "../presentation/result.js";
-import { searchInputSchema, searchOutputSchema } from "./schemas.js";
+import { searchInputSchema, searchToolOutputSchema } from "./schemas.js";
 import { readAnnotations } from "./shared.js";
 import type { Mem0Operations } from "./types.js";
 
@@ -41,7 +41,7 @@ export function registerSearch(
       description:
         "Semantically search fixed-scope project memories for earlier decisions, constraints, corrections, facts, or preferences.",
       inputSchema: searchInputSchema,
-      outputSchema: searchOutputSchema,
+      outputSchema: searchToolOutputSchema,
       annotations: readAnnotations,
     },
     (input) => handleSearch(client, input),

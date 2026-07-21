@@ -77,6 +77,35 @@ export const memoryViewSchema = z
   })
   .strict();
 
+const memoryToolErrorValueSchema = z
+  .object({
+    code: z.enum([
+      "CONFIGURATION_ERROR",
+      "INVALID_ARGUMENT",
+      "UNAUTHORIZED",
+      "NOT_FOUND",
+      "CONFLICT",
+      "PENDING",
+      "AMBIGUOUS_WRITE",
+      "UPSTREAM_UNAVAILABLE",
+      "UPSTREAM_PROTOCOL_ERROR",
+      "TIMEOUT",
+      "SCOPE_VIOLATION",
+      "INTERNAL_ERROR",
+    ]),
+    message: z.string(),
+    retryable: z.boolean(),
+    http_status: z.number().int().optional(),
+    retry_after_seconds: z.number().optional(),
+    request_id: z.string().optional(),
+    mutation_id: z.string().optional(),
+  })
+  .strict();
+
+export const memoryToolErrorSchema = z
+  .object({ error: memoryToolErrorValueSchema })
+  .strict();
+
 const entityViewSchema = z
   .object({
     id: z.string(),
@@ -157,3 +186,83 @@ export const rememberOutputSchema = z.union([
 export const forgetOutputSchema = z
   .object({ deleted: z.literal(true), id: z.string() })
   .strict();
+
+function requireSuccessOrError(
+  value: unknown,
+  context: z.RefinementCtx,
+  successSchema: z.ZodType,
+): void {
+  if (
+    !successSchema.safeParse(value).success &&
+    !memoryToolErrorSchema.safeParse(value).success
+  ) {
+    context.addIssue({
+      code: "custom",
+      message: "tool output must be a complete success result or error result",
+    });
+  }
+}
+
+// MCP SDK 1.x only normalizes top-level object output schemas. These object
+// shells keep structured errors client-valid while refinements retain the exact
+// success-or-error contract enforced by the server.
+export const getToolOutputSchema = memoryViewSchema
+  .partial()
+  .extend({ error: memoryToolErrorValueSchema.optional() })
+  .strict()
+  .superRefine((value, context) =>
+    requireSuccessOrError(value, context, memoryViewSchema),
+  );
+
+export const searchToolOutputSchema = searchOutputSchema
+  .partial()
+  .extend({ error: memoryToolErrorValueSchema.optional() })
+  .strict()
+  .superRefine((value, context) =>
+    requireSuccessOrError(value, context, searchOutputSchema),
+  );
+
+export const reflectToolOutputSchema = reflectOutputSchema
+  .partial()
+  .extend({ error: memoryToolErrorValueSchema.optional() })
+  .strict()
+  .superRefine((value, context) =>
+    requireSuccessOrError(value, context, reflectOutputSchema),
+  );
+
+export const rememberToolOutputSchema = z
+  .object({
+    status: z.enum(["completed", "pending"]).optional(),
+    results: z.array(memoryViewSchema).optional(),
+    request_id: z.string().optional(),
+    retryable: z.literal(true).optional(),
+    error: memoryToolErrorValueSchema.optional(),
+  })
+  .strict()
+  .superRefine((value, context) =>
+    requireSuccessOrError(value, context, rememberOutputSchema),
+  );
+
+export const recentToolOutputSchema = recentOutputSchema
+  .partial()
+  .extend({ error: memoryToolErrorValueSchema.optional() })
+  .strict()
+  .superRefine((value, context) =>
+    requireSuccessOrError(value, context, recentOutputSchema),
+  );
+
+export const updateToolOutputSchema = memoryViewSchema
+  .partial()
+  .extend({ error: memoryToolErrorValueSchema.optional() })
+  .strict()
+  .superRefine((value, context) =>
+    requireSuccessOrError(value, context, memoryViewSchema),
+  );
+
+export const forgetToolOutputSchema = forgetOutputSchema
+  .partial()
+  .extend({ error: memoryToolErrorValueSchema.optional() })
+  .strict()
+  .superRefine((value, context) =>
+    requireSuccessOrError(value, context, forgetOutputSchema),
+  );
