@@ -5,18 +5,27 @@ import { MemoryError, type MemoryErrorDetails } from "../errors.js";
 import { type Logger, silentLogger } from "../logging.js";
 import { ScopeGuard } from "../security/scope-guard.js";
 import { buildEndpoint, buildMemoryUrl } from "./endpoints.js";
+import { createRememberRequestId } from "./idempotency.js";
 import {
+  upstreamDeleteSchema,
   upstreamErrorSchema,
   upstreamMemoryListSchema,
   upstreamMemorySchema,
   upstreamReflectSchema,
+  upstreamRememberPendingSchema,
 } from "./schemas.js";
-import type { UpstreamMemory, UpstreamReflectResponse } from "./types.js";
+import type {
+  RememberResult,
+  UpdatePatch,
+  UpstreamMemory,
+  UpstreamReflectResponse,
+} from "./types.js";
 
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const MAX_RETRY_AFTER_MS = 10_000;
 
 type ReadOperation = "search" | "get" | "recent" | "reflect";
+type Operation = ReadOperation | "remember" | "update" | "forget";
 
 const READ_TIMEOUTS: Record<ReadOperation, number> = {
   search: 30_000,
@@ -222,7 +231,7 @@ export class Mem0Client {
   }
 
   private logRetry(
-    operation: ReadOperation,
+    operation: Operation,
     attempt: number,
     error: MemoryError,
   ): void {
@@ -383,5 +392,256 @@ export class Mem0Client {
     );
     this.scopeGuard.assertReflection(reflection);
     return reflection;
+  }
+
+  async remember(
+    content: string,
+    metadata: Record<string, unknown>,
+  ): Promise<RememberResult> {
+    const url = buildEndpoint(this.config.baseUrl, "memories");
+    const requestId = createRememberRequestId(this.config, content, metadata);
+    const body = JSON.stringify({
+      request_id: requestId,
+      messages: [{ role: "user", content }],
+      user_id: this.config.userId,
+      agent_id: this.config.agentId,
+      metadata,
+      infer: true,
+      async: false,
+    });
+    let retryUsed = false;
+    let pendingPolls = 0;
+    let attempt = 0;
+
+    while (true) {
+      attempt += 1;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 90_000);
+      try {
+        const response = await this.fetchImplementation(url, {
+          method: "POST",
+          headers: requestHeaders(this.config.apiKey, true),
+          body,
+          signal: controller.signal,
+        });
+        const value = await parseJson(response);
+
+        if (response.status === 202) {
+          const pending = parseSchema<{
+            request_id: string;
+            status: "queued";
+          }>(upstreamRememberPendingSchema, value, response.status);
+          if (pendingPolls < 2) {
+            pendingPolls += 1;
+            await this.sleep(pendingPolls * 1000);
+            continue;
+          }
+          return {
+            status: "pending",
+            request_id: pending.request_id,
+            retryable: true,
+          };
+        }
+
+        if (!response.ok) {
+          const errorBody = parseSchema<ErrorBody>(
+            upstreamErrorSchema,
+            value,
+            response.status,
+          );
+          const mapped = mapHttpError(response, errorBody);
+          if (!retryUsed && [429, 502, 504].includes(response.status)) {
+            retryUsed = true;
+            this.logRetry("remember", attempt, mapped);
+            await this.sleep(retryAfterMilliseconds(response));
+            continue;
+          }
+          throw mapped;
+        }
+
+        const result = parseSchema<{ results: UpstreamMemory[] }>(
+          upstreamMemoryListSchema,
+          value,
+          response.status,
+        );
+        this.scopeGuard.assertMemories(result.results);
+        return { status: "completed", results: result.results };
+      } catch (error) {
+        if (error instanceof MemoryError) {
+          throw error;
+        }
+        const mapped = isAbortError(error)
+          ? new MemoryError(
+              "TIMEOUT",
+              "Upstream remember request timed out",
+              true,
+              {},
+              { cause: error },
+            )
+          : new MemoryError(
+              "UPSTREAM_UNAVAILABLE",
+              "Upstream service was unavailable during remember",
+              true,
+              {},
+              { cause: error },
+            );
+        if (!retryUsed) {
+          retryUsed = true;
+          this.logRetry("remember", attempt, mapped);
+          continue;
+        }
+        throw mapped;
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+  }
+
+  async update(id: string, patch: UpdatePatch): Promise<UpstreamMemory> {
+    const url = buildMemoryUrl(this.config.baseUrl, id, this.config.userId);
+    const request: { memory?: string; metadata?: Record<string, unknown> } = {};
+    if (patch.content !== undefined) {
+      request.memory = patch.content;
+    }
+    if (patch.metadata !== undefined) {
+      request.metadata = patch.metadata;
+    }
+    const body = JSON.stringify(request);
+    let recoveryUsed = false;
+    let recoveryMutationId: string | undefined;
+    let attempt = 0;
+
+    while (true) {
+      attempt += 1;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 90_000);
+      try {
+        const response = await this.fetchImplementation(url, {
+          method: "PATCH",
+          headers: requestHeaders(this.config.apiKey, true),
+          body,
+          signal: controller.signal,
+        });
+        const value = await parseJson(response);
+        if (!response.ok) {
+          const errorBody = parseSchema<ErrorBody>(
+            upstreamErrorSchema,
+            value,
+            response.status,
+          );
+          const mapped = mapHttpError(response, errorBody);
+          if (
+            response.status === 503 &&
+            errorBody.mutation_id !== undefined &&
+            !recoveryUsed
+          ) {
+            recoveryUsed = true;
+            recoveryMutationId = errorBody.mutation_id;
+            this.logRetry("update", attempt, mapped);
+            await this.sleep(retryAfterMilliseconds(response));
+            continue;
+          }
+          throw mapped;
+        }
+
+        const memory = parseSchema<UpstreamMemory>(
+          upstreamMemorySchema,
+          value,
+          response.status,
+        );
+        this.scopeGuard.assertMemory(memory);
+        return memory;
+      } catch (error) {
+        if (error instanceof MemoryError) {
+          throw error;
+        }
+        const details: MemoryErrorDetails = {};
+        if (recoveryMutationId !== undefined) {
+          details.mutationId = recoveryMutationId;
+        }
+        throw new MemoryError(
+          "AMBIGUOUS_WRITE",
+          "Update outcome is unknown; call memory_get before deciding whether to retry",
+          false,
+          details,
+          { cause: error },
+        );
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+  }
+
+  async forget(id: string): Promise<{ deleted: true; id: string }> {
+    const url = buildMemoryUrl(this.config.baseUrl, id, this.config.userId);
+
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 30_000);
+      try {
+        const response = await this.fetchImplementation(url, {
+          method: "DELETE",
+          headers: requestHeaders(this.config.apiKey, false),
+          signal: controller.signal,
+        });
+        const value = await parseJson(response);
+        if (!response.ok) {
+          const errorBody = parseSchema<ErrorBody>(
+            upstreamErrorSchema,
+            value,
+            response.status,
+          );
+          if (response.status === 409) {
+            throw new MemoryError(
+              "SCOPE_VIOLATION",
+              `Upstream delete for memory ${id} violated the configured project scope`,
+              false,
+              { httpStatus: response.status },
+            );
+          }
+          const mapped = mapHttpError(response, errorBody);
+          if (attempt === 1 && [429, 502, 504].includes(response.status)) {
+            this.logRetry("forget", attempt, mapped);
+            await this.sleep(retryAfterMilliseconds(response));
+            continue;
+          }
+          throw mapped;
+        }
+
+        parseSchema(upstreamDeleteSchema, value, response.status);
+        return { deleted: true, id };
+      } catch (error) {
+        if (error instanceof MemoryError) {
+          throw error;
+        }
+        const mapped = isAbortError(error)
+          ? new MemoryError(
+              "TIMEOUT",
+              "Upstream forget request timed out",
+              true,
+              {},
+              { cause: error },
+            )
+          : new MemoryError(
+              "UPSTREAM_UNAVAILABLE",
+              "Upstream service was unavailable during forget",
+              true,
+              {},
+              { cause: error },
+            );
+        if (attempt === 1) {
+          this.logRetry("forget", attempt, mapped);
+          continue;
+        }
+        throw mapped;
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+    throw new MemoryError(
+      "INTERNAL_ERROR",
+      "Forget retry loop exhausted unexpectedly",
+      false,
+    );
   }
 }
