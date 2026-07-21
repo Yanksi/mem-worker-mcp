@@ -1,0 +1,41 @@
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { z } from "zod";
+
+import { toToolError } from "../presentation/error.js";
+import { toToolSuccess } from "../presentation/result.js";
+import { forgetInputSchema, forgetOutputSchema } from "./schemas.js";
+import { forgetAnnotations } from "./shared.js";
+import type { Mem0Operations } from "./types.js";
+
+type ForgetInput = z.infer<typeof forgetInputSchema>;
+
+export async function handleForget(
+  client: Mem0Operations,
+  input: ForgetInput,
+): Promise<CallToolResult> {
+  try {
+    const output = await client.forget(input.id);
+    return toToolSuccess(`Forgot project memory ${output.id}.`, output);
+  } catch (error) {
+    return toToolError(error);
+  }
+}
+
+export function registerForget(
+  server: McpServer,
+  client: Mem0Operations,
+): void {
+  server.registerTool(
+    "memory_forget",
+    {
+      title: "Forget project memory",
+      description:
+        "Soft-delete one project memory only when the user clearly asks to delete or forget it.",
+      inputSchema: forgetInputSchema,
+      outputSchema: forgetOutputSchema,
+      annotations: forgetAnnotations,
+    },
+    (input) => handleForget(client, input),
+  );
+}
