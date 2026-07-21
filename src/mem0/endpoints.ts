@@ -58,6 +58,7 @@ export function normalizeBaseUrl(input: string): URL {
   }
 
   let pathname = url.pathname.replace(/\/+$/u, "");
+  pathname = pathname.replace(/(?:\/v1){2,}$/u, "/v1");
   if (!pathname.endsWith("/v1")) {
     pathname = `${pathname}/v1`;
   }

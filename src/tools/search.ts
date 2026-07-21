@@ -1,10 +1,10 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { z } from "zod";
 
 import { toToolError } from "../presentation/error.js";
 import { toMemoryView } from "../presentation/memory.js";
 import { toToolSuccess } from "../presentation/result.js";
+import type { ToolRegistrar } from "./registrar.js";
 import { searchInputSchema, searchToolOutputSchema } from "./schemas.js";
 import { readAnnotations } from "./shared.js";
 import type { Mem0Operations } from "./types.js";
@@ -31,7 +31,7 @@ export async function handleSearch(
 }
 
 export function registerSearch(
-  server: McpServer,
+  server: ToolRegistrar,
   client: Mem0Operations,
 ): void {
   server.registerTool(

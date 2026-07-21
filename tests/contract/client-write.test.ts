@@ -149,6 +149,24 @@ describe("Mem0Client remember", () => {
     expect(server.requests[0]?.body).toBe(server.requests[1]?.body);
   });
 
+  it("does not start a remember retry after the total 90-second budget", async () => {
+    let now = 0;
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => {
+      now = 90_001;
+      throw new TypeError("connection reset at deadline");
+    });
+    const client = new Mem0Client(configFor("https://mem0.example.com"), {
+      fetch: fetchMock,
+      now: () => now,
+    });
+
+    await expect(client.remember("durable fact", {})).rejects.toMatchObject({
+      code: "TIMEOUT",
+      retryable: true,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it.each([429, 502, 504])(
     "retries one safe HTTP %i response",
     async (status) => {
@@ -279,6 +297,54 @@ describe("Mem0Client update", () => {
     ).rejects.toMatchObject({
       code: "UPSTREAM_UNAVAILABLE",
     });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not authorize update recovery with an empty mutation_id", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        jsonResponse(
+          { error: "mutation recovery pending", mutation_id: "" },
+          503,
+        ),
+      )
+      .mockResolvedValueOnce(jsonResponse(memoryFixture({ memory: "new" })));
+    const client = new Mem0Client(configFor("https://mem0.example.com"), {
+      fetch: fetchMock,
+    });
+
+    await expect(
+      client.update("memory-1", { content: "new" }),
+    ).rejects.toMatchObject({ code: "UPSTREAM_PROTOCOL_ERROR" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not start durable update recovery after the total 90-second budget", async () => {
+    let now = 0;
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            error: "mutation recovery pending",
+            mutation_id: "mutation-1",
+          },
+          503,
+        ),
+      )
+      .mockResolvedValueOnce(jsonResponse(memoryFixture({ memory: "new" })));
+    const client = new Mem0Client(configFor("https://mem0.example.com"), {
+      fetch: fetchMock,
+      sleep: async () => {
+        now = 90_001;
+      },
+      now: () => now,
+    });
+
+    await expect(
+      client.update("memory-1", { content: "new" }),
+    ).rejects.toMatchObject({ code: "TIMEOUT", retryable: true });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 

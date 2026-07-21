@@ -12,6 +12,7 @@ describe("normalizeBaseUrl", () => {
     ["https://mem0.example.com/", "https://mem0.example.com/v1/"],
     ["https://mem0.example.com/v1", "https://mem0.example.com/v1/"],
     ["https://mem0.example.com/v1/", "https://mem0.example.com/v1/"],
+    ["https://mem0.example.com/v1/v1", "https://mem0.example.com/v1/"],
     ["https://mem0.example.com/api", "https://mem0.example.com/api/v1/"],
   ])("normalizes %s without duplicating v1", (input, expected) => {
     expect(normalizeBaseUrl(input).href).toBe(expected);

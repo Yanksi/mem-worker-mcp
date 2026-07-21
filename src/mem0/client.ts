@@ -23,6 +23,7 @@ import type {
 
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const MAX_RETRY_AFTER_MS = 10_000;
+const WRITE_TIMEOUT_MS = 90_000;
 
 type ReadOperation = "search" | "get" | "recent" | "reflect";
 type Operation = ReadOperation | "remember" | "update" | "forget";
@@ -38,6 +39,7 @@ export type ClientDependencies = {
   fetch?: typeof globalThis.fetch;
   sleep?: (milliseconds: number) => Promise<void>;
   logger?: Logger;
+  now?: () => number;
 };
 
 type ErrorBody = {
@@ -219,6 +221,7 @@ export class Mem0Client {
   private readonly sleep: (milliseconds: number) => Promise<void>;
   private readonly logger: Logger;
   private readonly scopeGuard: ScopeGuard;
+  private readonly now: () => number;
 
   constructor(
     private readonly config: Mem0Config,
@@ -228,6 +231,29 @@ export class Mem0Client {
     this.sleep = dependencies.sleep ?? defaultSleep;
     this.logger = dependencies.logger ?? silentLogger;
     this.scopeGuard = new ScopeGuard(config.userId, config.agentId);
+    this.now = dependencies.now ?? Date.now;
+  }
+
+  private remainingWriteBudget(deadline: number, operation: string): number {
+    const remaining = deadline - this.now();
+    if (remaining <= 0) {
+      throw new MemoryError(
+        "TIMEOUT",
+        `Upstream ${operation} request exceeded its 90-second budget`,
+        true,
+      );
+    }
+    return remaining;
+  }
+
+  private async sleepWithinWriteBudget(
+    milliseconds: number,
+    deadline: number,
+    operation: string,
+  ): Promise<void> {
+    await this.sleep(
+      Math.min(milliseconds, this.remainingWriteBudget(deadline, operation)),
+    );
   }
 
   private logRetry(
@@ -412,11 +438,15 @@ export class Mem0Client {
     let retryUsed = false;
     let pendingPolls = 0;
     let attempt = 0;
+    const deadline = this.now() + WRITE_TIMEOUT_MS;
 
     while (true) {
       attempt += 1;
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 90_000);
+      const timeout = setTimeout(
+        () => controller.abort(),
+        this.remainingWriteBudget(deadline, "remember"),
+      );
       try {
         const response = await this.fetchImplementation(url, {
           method: "POST",
@@ -433,7 +463,11 @@ export class Mem0Client {
           }>(upstreamRememberPendingSchema, value, response.status);
           if (pendingPolls < 2) {
             pendingPolls += 1;
-            await this.sleep(pendingPolls * 1000);
+            await this.sleepWithinWriteBudget(
+              pendingPolls * 1000,
+              deadline,
+              "remember",
+            );
             continue;
           }
           return {
@@ -453,7 +487,11 @@ export class Mem0Client {
           if (!retryUsed && [429, 502, 504].includes(response.status)) {
             retryUsed = true;
             this.logRetry("remember", attempt, mapped);
-            await this.sleep(retryAfterMilliseconds(response));
+            await this.sleepWithinWriteBudget(
+              retryAfterMilliseconds(response),
+              deadline,
+              "remember",
+            );
             continue;
           }
           throw mapped;
@@ -510,11 +548,15 @@ export class Mem0Client {
     let recoveryUsed = false;
     let recoveryMutationId: string | undefined;
     let attempt = 0;
+    const deadline = this.now() + WRITE_TIMEOUT_MS;
 
     while (true) {
       attempt += 1;
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 90_000);
+      const timeout = setTimeout(
+        () => controller.abort(),
+        this.remainingWriteBudget(deadline, "update"),
+      );
       try {
         const response = await this.fetchImplementation(url, {
           method: "PATCH",
@@ -538,7 +580,11 @@ export class Mem0Client {
             recoveryUsed = true;
             recoveryMutationId = errorBody.mutation_id;
             this.logRetry("update", attempt, mapped);
-            await this.sleep(retryAfterMilliseconds(response));
+            await this.sleepWithinWriteBudget(
+              retryAfterMilliseconds(response),
+              deadline,
+              "update",
+            );
             continue;
           }
           throw mapped;

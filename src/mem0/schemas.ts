@@ -88,6 +88,6 @@ export const upstreamDeleteSchema = z
 export const upstreamErrorSchema = z
   .object({
     error: z.string(),
-    mutation_id: z.string().optional(),
+    mutation_id: z.string().min(1).optional(),
   })
   .passthrough();

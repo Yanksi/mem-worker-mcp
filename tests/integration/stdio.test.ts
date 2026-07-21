@@ -71,6 +71,14 @@ describe("compiled STDIO MCP server", () => {
     for (const tool of tools) {
       expect(tool.inputSchema.additionalProperties).toBe(false);
     }
+    const searchTool = tools.find((tool) => tool.name === "memory_search");
+    expect(searchTool?.outputSchema).toHaveProperty("anyOf");
+    expect(JSON.stringify(searchTool?.outputSchema)).toContain(
+      '"required":["results"]',
+    );
+    expect(JSON.stringify(searchTool?.outputSchema)).toContain(
+      '"required":["error"]',
+    );
     expect(JSON.stringify(tools)).not.toMatch(
       /api.?key|user_id|agent_id|run_id|actor_id/i,
     );
@@ -96,6 +104,18 @@ describe("compiled STDIO MCP server", () => {
         error: { code: "NOT_FOUND", retryable: false, http_status: 404 },
       },
     });
+
+    const invalid = await client.callTool({
+      name: "memory_search",
+      arguments: { query: "", user_id: "override" },
+    });
+    expect(invalid).toMatchObject({
+      isError: true,
+      structuredContent: {
+        error: { code: "INVALID_ARGUMENT", retryable: false },
+      },
+    });
+    expect(upstream.requests).toHaveLength(2);
   });
 
   it("fails before serving and writes no protocol output for invalid configuration", async () => {
