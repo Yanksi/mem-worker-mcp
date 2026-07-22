@@ -38,12 +38,8 @@ describe("GitHub project identity", () => {
   });
 
   it("derives deterministic private identities below the metadata limit", () => {
-    const first = deriveGithubIdentity(
-      "github.com/yanksi/mem-worker-mcp",
-    );
-    const second = deriveGithubIdentity(
-      "github.com/yanksi/mem-worker-mcp",
-    );
+    const first = deriveGithubIdentity("github.com/yanksi/mem-worker-mcp");
+    const second = deriveGithubIdentity("github.com/yanksi/mem-worker-mcp");
 
     expect(first).toEqual(second);
     expect(first.userId).toMatch(/^mem0:gh:[A-Za-z0-9_-]{43}$/);

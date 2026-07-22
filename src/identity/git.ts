@@ -46,9 +46,7 @@ export async function resolveGithubProjectIdentity(
 
   let remote: string;
   try {
-    remote = (
-      await git(["-C", root, "remote", "get-url", "origin"])
-    ).trim();
+    remote = (await git(["-C", root, "remote", "get-url", "origin"])).trim();
   } catch {
     throw new Error("Automatic identity could not resolve the origin remote");
   }

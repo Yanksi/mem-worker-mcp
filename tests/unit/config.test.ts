@@ -38,16 +38,8 @@ describe("project configuration", () => {
   });
 
   it.each([
-    [
-      undefined,
-      "codex:project:mem-worker",
-      /MEM0_USER_ID.*MEM0_AGENT_ID/,
-    ],
-    [
-      "yanks:project:mem-worker",
-      undefined,
-      /MEM0_USER_ID.*MEM0_AGENT_ID/,
-    ],
+    [undefined, "codex:project:mem-worker", /MEM0_USER_ID.*MEM0_AGENT_ID/],
+    ["yanks:project:mem-worker", undefined, /MEM0_USER_ID.*MEM0_AGENT_ID/],
     ["", "codex:project:mem-worker", /MEM0_USER_ID/],
     ["yanks:project:mem-worker", "", /MEM0_AGENT_ID/],
   ])("rejects a partial explicit identity", async (userId, agentId, error) => {
