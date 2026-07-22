@@ -4,7 +4,7 @@
 
 **Goal:** Make the live MCP lifecycle test wait only for its newly written, scoped memories to become queryable in eventually consistent Cloudflare Vectorize.
 
-**Architecture:** Keep the retry policy entirely inside the live test. A small helper repeatedly calls the existing `Mem0Client.search` method, returns as soon as a result carries the run's unique `smoke` metadata, propagates request errors immediately, and throws after a 120-second visibility deadline.
+**Architecture:** Keep the retry policy entirely inside the live test. A small helper repeatedly calls the existing `Mem0Client.search` method, returns as soon as a result carries the run's unique `smoke` metadata, propagates request errors immediately, and throws after a 180-second visibility deadline.
 
 **Tech Stack:** TypeScript, Vitest, Node.js timers, existing `Mem0Client` and `UpstreamMemory` types.
 
@@ -35,7 +35,7 @@ Add the `UpstreamMemory` type import, constants, and helper near the top of `tes
 ```typescript
 import type { UpstreamMemory } from "../../src/mem0/types.js";
 
-const SEARCH_VISIBILITY_TIMEOUT_MS = 120_000;
+const SEARCH_VISIBILITY_TIMEOUT_MS = 180_000;
 const SEARCH_VISIBILITY_POLL_MS = 5_000;
 
 async function searchUntilVisible(
@@ -92,7 +92,7 @@ const search = await searchUntilVisible(
 expect(search.some((item) => item.metadata.smoke === suffix)).toBe(true);
 ```
 
-Leave the subsequent get, update, reflect, recent, forget, and `finally` cleanup code unchanged.
+Leave the subsequent get, update, reflect, recent, forget, and `finally` cleanup code unchanged. Change the test's final timeout argument from `300_000` to `420_000` so the larger visibility budget does not consume the lifecycle's execution headroom.
 
 - [ ] **Step 4: Run the live lifecycle test and verify green**
 

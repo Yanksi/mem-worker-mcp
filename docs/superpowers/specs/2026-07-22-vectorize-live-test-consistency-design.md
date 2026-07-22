@@ -30,12 +30,15 @@ After the two `remember` calls, the test will:
 2. Accept the result only when at least one memory has the unique live-test
    `smoke` metadata value.
 3. Otherwise wait five seconds and search again.
-4. Stop after 120 seconds and fail with a clear timeout assertion.
+4. Stop after 180 seconds and fail with a clear timeout assertion. The limit
+   includes headroom above the 124-second visibility delay measured during the
+   first post-migration live run.
 
 The helper will return the matching search result set so the remainder of the
 existing get, update, reflect, recent, forget, and cleanup lifecycle stays
-unchanged. The existing 300-second test timeout remains sufficient for the two
-model-backed writes, the bounded visibility wait, and the remaining lifecycle.
+unchanged. Increase the overall test timeout from 300 seconds to 420 seconds so
+the two model-backed writes, bounded visibility wait, and remaining lifecycle
+have separate execution headroom.
 
 ## Failure and Cleanup Behavior
 
