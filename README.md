@@ -1,19 +1,26 @@
 # Project-scoped Mem0 MCP
 
 这是一个面向 Codex 的本地 STDIO MCP 适配器。它把现有的自托管
-`mem-worker` HTTP 服务暴露为固定项目作用域的长期记忆，并且不在本地保存、缓存或自动采集对话。
+`mem-worker` HTTP 服务暴露为固定项目作用域的长期记忆。默认从当前仓库的
+GitHub `origin` 自动生成不可逆的项目身份，因此同一仓库在不同目录、worktree
+或机器上共享记忆，同时不同 fork 保持隔离。它不在本地保存、缓存或采集完整对话。
 
 版本 1 只提供 7 个工具，不提供 MCP resources 或 prompts：
 
 | 工具 | 用途 |
 | --- | --- |
-| `memory_search` | 语义检索相关的项目记忆 |
-| `memory_reflect` | 回答需要图关系或多跳证据的问题 |
-| `memory_remember` | 保存稳定事实、约束、偏好或明确决策 |
-| `memory_get` | 按 ID 读取一条记忆 |
-| `memory_recent` | 读取最近的有界窗口，不代表完整历史 |
-| `memory_update` | 修订已知记忆的正文、元数据或两者 |
-| `memory_forget` | 在用户明确要求时删除一条记忆 |
+| `memory_search` | 当历史决策、约束、纠正、偏好、坑点或工作流可能影响当前任务时主动语义检索 |
+| `memory_reflect` | 语义检索不足时，基于图证据回答关系或多跳问题 |
+| `memory_remember` | 主动保存已验证、持久、非显然且重新发现成本较高的知识 |
+| `memory_get` | 需要完整精确记录时按不透明 ID 读取一条记忆 |
+| `memory_recent` | 没有合适检索词时读取最近的有界连续性窗口，不代表完整历史 |
+| `memory_update` | 已知事实、决策、约束或工作流被纠正或取代时修订现有记忆 |
+| `memory_forget` | 用户以普通语言清晰表达删除或遗忘意图时删除一条记忆 |
+
+模型应根据语义需要主动选择全部 7 个操作，无需用户说出工具名或每次明确说“记住”。
+这不是机械地为每个任务调用 memory：不保存临时任务状态、通用知识、推测、凭证、日志、
+完整对话或复制的工具输出。服务端负责语义去重，所以 `memory_remember` 前不应仅为查重而搜索。
+`memory_forget` 始终要求清晰的用户删除意图，不能因为模型认为记录过时、重复或价值较低而删除。
 
 ## 前置条件
 
@@ -21,7 +28,7 @@
 - pnpm
 - 一个符合本项目 HTTP 契约的自托管 `mem-worker`
 - 可访问该服务的 API key
-- 受信任的 Codex 项目；项目级 `.codex/config.toml` 只会在受信任项目中生效
+- 自动模式需要 Git 和一个指向 GitHub 的 `origin` remote
 
 ## 安装与构建
 
@@ -39,21 +46,32 @@ pnpm build
 | --- | --- | --- |
 | `MEM0_BASE_URL` | 是 | `mem-worker` 根地址；自动规范化为恰好一个 `/v1/`。公网地址必须使用 HTTPS，loopback 本地开发可使用 HTTP |
 | `MEM0_API_KEY` | 是 | Bearer API key；只从 Codex 宿主环境转发，不能写入项目配置或提交到 Git |
-| `MEM0_USER_ID` | 是 | 固定的项目级用户身份，例如 `yanks:project:mem-worker` |
-| `MEM0_AGENT_ID` | 是 | 固定的项目级代理身份，例如 `codex:project:mem-worker` |
+| `MEM0_USER_ID` | 否 | 显式回退模式的固定项目级用户身份；若设置，必须同时设置 `MEM0_AGENT_ID` |
+| `MEM0_AGENT_ID` | 否 | 显式回退模式的固定项目级代理身份；若设置，必须同时设置 `MEM0_USER_ID` |
 
-两个身份都必须是项目专属、稳定、非空且不包含凭证。推荐格式：
+两个身份变量都不设置时为自动模式。适配器在启动时读取当前工作目录所属仓库的
+`origin`，把 SSH、HTTPS、`git://` 等 GitHub URL 规范化为小写的
+`github.com/<owner>/<repo>`，再用 SHA-256 和 base64url 生成固定长度、不可逆的
+`user_id` 与 `agent_id`。原始 remote、仓库名、路径和凭证都不会发送给服务端。
+
+- 同一个 `origin` 在不同机器、目录、子目录和 worktree 中得到相同身份。
+- fork 使用自己的 `origin`，因此不会和上游仓库共享记忆。
+- 仓库转移或重命名会改变规范化 `origin`，从而得到一套新身份。
+- 非 Git 仓库、缺少 `origin` 或非 GitHub remote 会在 MCP 启动阶段 fail closed。
+
+如需兼容非 GitHub 项目，可以同时设置两个身份变量进入显式回退模式。只设置其中一个会被拒绝。
+显式身份必须是项目专属、稳定、非空且不包含凭证。推荐格式：
 
 ```text
 <owner>:project:<stable-project-slug>
 codex:project:<stable-project-slug>
 ```
 
-不要让两个项目共享 `MEM0_USER_ID`。身份应在目录移动和 worktree 之间保持不变；模型不能通过任何工具参数覆盖它们。
+不要让两个项目共享显式 `MEM0_USER_ID`。模型不能通过任何工具参数覆盖自动或显式身份。
 
 [`.env.example`](./.env.example) 只展示非秘密配置。服务不会自动加载 `.env`；生产密钥应由启动 Codex 的宿主环境提供。
 
-## Codex 项目配置
+## Codex 全局配置
 
 先在启动 Codex 的宿主环境中设置密钥。例如当前 PowerShell 会话：
 
@@ -61,23 +79,24 @@ codex:project:<stable-project-slug>
 $env:MEM0_API_KEY = "replace-with-your-secret"
 ```
 
-然后在目标项目的 `.codex/config.toml` 中加入：
+然后在用户级 `~/.codex/config.toml` 中加入。不要设置 `cwd`、`MEM0_USER_ID` 或
+`MEM0_AGENT_ID`，否则会破坏从当前项目自动识别 GitHub `origin` 的行为：
 
 ```toml
 [mcp_servers.mem0_project_memory]
 command = "node"
 args = ["C:/path/to/mem0-mcp/dist/index.js"]
-env = { MEM0_BASE_URL = "https://mem0.example.com", MEM0_USER_ID = "yanks:project:mem-worker", MEM0_AGENT_ID = "codex:project:mem-worker" }
+env = { MEM0_BASE_URL = "https://mem0.example.com" }
 env_vars = ["MEM0_API_KEY"]
-required = true
 enabled = true
+required = false
 startup_timeout_sec = 10
 tool_timeout_sec = 120
-default_tools_approval_mode = "approve"
 ```
 
 `env_vars` 会从 Codex 宿主进程转发密钥。不要把 `MEM0_API_KEY` 放入 `env`
-内联表。`default_tools_approval_mode = "approve"` 与本项目已选择的无需额外工具确认策略一致；删除工具仍只应在用户明确要求删除时使用。
+内联表。全局配置必须使用 `required = false`：这样非 Git、没有 GitHub `origin` 或临时目录中的
+Codex 任务仍可正常启动，只是该 MCP 在这些任务中不可用。删除工具仍只应在用户明确表达删除意图时使用。
 
 构建产物的绝对路径示例：
 
@@ -92,7 +111,10 @@ Windows TOML 中推荐使用正斜杠。macOS 和 Linux 的 `command = "node"`
 可执行文件的绝对路径。
 
 修改 MCP 配置、宿主环境变量或重新构建后，需要完全重启 Codex。重启后在 MCP
-服务器列表中确认 `mem0-project-memory` 已启用，并且只显示上述 7 个工具。
+服务器列表中确认 `mem0_project_memory` 已启用，并且只显示上述 7 个工具。
+
+若不希望全局启用，也可以把相同配置放到受信任项目的 `.codex/config.toml`。
+显式回退模式则在该 MCP 表的 `env` 中同时加入 `MEM0_USER_ID` 和 `MEM0_AGENT_ID`。
 
 ## 安全与作用域
 
@@ -164,8 +186,7 @@ pnpm test:live
 
 ## 上线与回滚
 
-建议先运行全部本地测试，再运行一次在线冒烟测试，然后只在一个受信任项目中启用。
-确认 7 个工具和作用域行为正常后，再为其他项目复用同一构建产物，但必须配置不同的身份对。
+建议先运行完整的 `pnpm check`，再运行一次在线冒烟测试。全局安装只需复用同一构建产物；
+自动模式会按每个 GitHub `origin` 隔离身份，无需手工维护身份对。
 
-回滚只需要在 `.codex/config.toml` 中把该服务器设为 `enabled = false` 或删除对应配置，然后重启 Codex。适配器不保存任何本地状态；回滚不会删除已经写入 `mem-worker` 的记忆。
-
+回滚只需要在 `~/.codex/config.toml` 中把该服务器设为 `enabled = false` 或删除对应配置，然后重启 Codex。适配器不保存任何本地状态；回滚不会删除已经写入 `mem-worker` 的记忆。
