@@ -5,12 +5,42 @@ import { describe, expect, it } from "vitest";
 import { parseConfig } from "../../src/config.js";
 import { MemoryError } from "../../src/errors.js";
 import { Mem0Client } from "../../src/mem0/client.js";
+import type { UpstreamMemory } from "../../src/mem0/types.js";
+
+const SEARCH_VISIBILITY_TIMEOUT_MS = 180_000;
+const SEARCH_VISIBILITY_POLL_MS = 5_000;
+
+async function searchUntilVisible(
+  client: Mem0Client,
+  query: string,
+  limit: number,
+  smoke: string,
+): Promise<UpstreamMemory[]> {
+  const deadline = Date.now() + SEARCH_VISIBILITY_TIMEOUT_MS;
+
+  while (true) {
+    const results = await client.search(query, limit);
+    if (results.some((item) => item.metadata.smoke === smoke)) {
+      return results;
+    }
+
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      throw new Error(
+        `Timed out waiting ${SEARCH_VISIBILITY_TIMEOUT_MS}ms for the live memory to become searchable`,
+      );
+    }
+    await new Promise<void>((resolve) =>
+      setTimeout(resolve, Math.min(SEARCH_VISIBILITY_POLL_MS, remaining)),
+    );
+  }
+}
 
 const live = process.env.MEM0_LIVE_TEST === "1" ? describe : describe.skip;
 
 live("mem0 live smoke", () => {
   it("exercises the disposable namespace lifecycle", async () => {
-    const suffix = `${Date.now()}-${randomUUID()}`;
+    const suffix = randomUUID().replaceAll("-", "");
     const config = parseConfig({
       MEM0_BASE_URL: process.env.MEM0_BASE_URL,
       MEM0_API_KEY: process.env.MEM0_API_KEY,
@@ -43,11 +73,12 @@ live("mem0 live smoke", () => {
         }
       }
 
-      const search = await client.search(
+      const search = await searchUntilVisible(
+        client,
         "Which language does this project use?",
         10,
+        suffix,
       );
-      expect(search.length).toBeGreaterThan(0);
       expect(search.some((item) => item.metadata.smoke === suffix)).toBe(true);
       const firstMatch = search[0];
       if (firstMatch === undefined) {
@@ -121,5 +152,5 @@ live("mem0 live smoke", () => {
         `Failed to clean ${failed.length} live memories`,
       ).toHaveLength(0);
     }
-  }, 300_000);
+  }, 420_000);
 });
