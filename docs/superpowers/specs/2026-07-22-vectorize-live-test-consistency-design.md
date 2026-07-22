@@ -4,15 +4,16 @@
 
 The live MCP lifecycle test currently searches immediately after two successful
 memory writes. Cloudflare Vectorize applies upserts asynchronously, so a write
-can be durable in D1 before its vector is visible to queries. This caused the
-live test to fail with an empty search result even though both memories were
-created and subsequently cleaned up.
+can be durable in D1 before its vector is visible to queries. In addition,
+Vectorize string metadata indexes retain only the first 64 bytes. The original
+random live-test `agent_id` was 66 ASCII bytes, so exact scoped searches could
+never match even after the vector mutation was processed.
 
 ## Goal
 
-Make the live test tolerate the documented Vectorize visibility delay while
-still failing when a newly written, correctly scoped memory never becomes
-searchable.
+Use Vectorize-filterable live-test identity values and tolerate the documented
+visibility delay while still failing when a newly written, correctly scoped
+memory never becomes searchable.
 
 ## Non-goals
 
@@ -23,6 +24,10 @@ searchable.
 
 ## Design
 
+Generate the random suffix from a UUID with its hyphens removed. This keeps the
+live-test `user_id` at 42 bytes and `agent_id` at 48 bytes, below Vectorize's
+64-byte indexed-string boundary.
+
 Add a test-local bounded polling helper to `tests/live/mem0.live.test.ts`.
 After the two `remember` calls, the test will:
 
@@ -30,9 +35,9 @@ After the two `remember` calls, the test will:
 2. Accept the result only when at least one memory has the unique live-test
    `smoke` metadata value.
 3. Otherwise wait five seconds and search again.
-4. Stop after 180 seconds and fail with a clear timeout assertion. The limit
-   includes headroom above the 124-second visibility delay measured during the
-   first post-migration live run.
+4. Stop after 180 seconds and fail with a clear timeout assertion. This remains
+   a bounded guard for Vectorize's documented asynchronous visibility rather
+   than an attempt to compensate for an unfilterable identity.
 
 The helper will return the matching search result set so the remainder of the
 existing get, update, reflect, recent, forget, and cleanup lifecycle stays

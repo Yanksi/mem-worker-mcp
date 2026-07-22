@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Make the live MCP lifecycle test wait only for its newly written, scoped memories to become queryable in eventually consistent Cloudflare Vectorize.
+**Goal:** Keep live-test identity metadata within Vectorize's 64-byte filter boundary and wait only for newly written, scoped memories to become queryable.
 
-**Architecture:** Keep the retry policy entirely inside the live test. A small helper repeatedly calls the existing `Mem0Client.search` method, returns as soon as a result carries the run's unique `smoke` metadata, propagates request errors immediately, and throws after a 180-second visibility deadline.
+**Architecture:** Keep the fixture and retry policy entirely inside the live test. A hyphen-free UUID suffix keeps `user_id` and `agent_id` below Vectorize's 64-byte indexed-string boundary. A small helper repeatedly calls the existing `Mem0Client.search` method, returns as soon as a result carries the run's unique `smoke` metadata, propagates request errors immediately, and throws after a 180-second visibility deadline.
 
 **Tech Stack:** TypeScript, Vitest, Node.js timers, existing `Mem0Client` and `UpstreamMemory` types.
 
@@ -26,7 +26,7 @@ $env:MEM0_API_KEY = [Environment]::GetEnvironmentVariable('MEM0_API_KEY', 'User'
 pnpm test:live
 ```
 
-Expected baseline: the test reaches `memory_search` after successful writes but can fail at `expect(search.length).toBeGreaterThan(0)` because Vectorize has not made the upserts queryable yet. This red state was observed after the production D1 migration was applied.
+Expected baseline: the test reaches `memory_search` after successful writes but times out because its 66-byte `agent_id` exceeds Vectorize's 64-byte indexed-string boundary. This red state was observed after the production D1 migration was applied and persisted beyond six minutes in an isolated diagnostic.
 
 - [ ] **Step 2: Add a test-local polling helper**
 
@@ -68,6 +68,22 @@ async function searchUntilVisible(
 The call to `client.search` is outside any catch block so network, protocol, authorization, and upstream errors still fail immediately.
 
 - [ ] **Step 3: Replace only the immediate search in the lifecycle**
+
+Replace the long timestamp-plus-UUID suffix:
+
+```typescript
+const suffix = `${Date.now()}-${randomUUID()}`;
+```
+
+with a 32-byte ASCII suffix:
+
+```typescript
+const suffix = randomUUID().replaceAll("-", "");
+```
+
+This makes `mcp-smoke:${suffix}` 42 bytes and
+`codex:mcp-smoke:${suffix}` 48 bytes, so both indexed metadata values remain
+fully filterable.
 
 Replace:
 
