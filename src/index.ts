@@ -2,7 +2,7 @@
 
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 
-import { type Mem0Config, parseConfig } from "./config.js";
+import { type Mem0Config, resolveConfig } from "./config.js";
 import { isMemoryError, MemoryError } from "./errors.js";
 import { stderrLogger } from "./logging.js";
 import { Mem0Client } from "./mem0/client.js";
@@ -13,7 +13,7 @@ import { readPackageVersion } from "./version.js";
 async function main(): Promise<void> {
   let config: Mem0Config;
   try {
-    config = parseConfig(process.env);
+    config = await resolveConfig(process.env);
   } catch (error) {
     throw new MemoryError(
       "CONFIGURATION_ERROR",
