@@ -221,5 +221,19 @@ describe("tool registration", () => {
       idempotentHint: true,
       openWorldHint: true,
     });
+    const descriptions = Object.fromEntries(
+      registered.map(({ name, config }) => [name, config.description]),
+    );
+    for (const description of Object.values(descriptions)) {
+      expect(description).toEqual(expect.any(String));
+      expect((description as string).toLowerCase()).toMatch(
+        /proactively|when /,
+      );
+    }
+    expect(descriptions.memory_search).toMatch(/earlier project knowledge/i);
+    expect(descriptions.memory_reflect).toMatch(/multi-hop/i);
+    expect(descriptions.memory_remember).toMatch(/without waiting/i);
+    expect(descriptions.memory_update).toMatch(/corrected|superseded/i);
+    expect(descriptions.memory_forget).toMatch(/clear intent/i);
   });
 });

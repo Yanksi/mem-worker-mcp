@@ -39,7 +39,7 @@ export function registerSearch(
     {
       title: "Search project memory",
       description:
-        "Semantically search fixed-scope project memories for earlier decisions, constraints, corrections, facts, or preferences.",
+        "Proactively search earlier project knowledge when decisions, constraints, corrections, preferences, pitfalls, or workflows may matter to the current work.",
       inputSchema: searchInputSchema,
       outputSchema: searchToolOutputSchema,
       annotations: readAnnotations,

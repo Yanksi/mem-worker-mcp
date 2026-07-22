@@ -45,7 +45,7 @@ export function registerRemember(
     {
       title: "Remember durable project knowledge",
       description:
-        "Store durable project facts, decisions, constraints, corrections, or preferences; never store secrets, transcripts, logs, speculation, or copied tool output.",
+        "Proactively store verified durable project knowledge that is non-obvious, likely to recur, or costly to rediscover, without waiting for the user to say remember; never store secrets, transcripts, logs, speculation, or copied tool output.",
       inputSchema: rememberInputSchema,
       outputSchema: rememberToolOutputSchema,
       annotations: rememberAnnotations,

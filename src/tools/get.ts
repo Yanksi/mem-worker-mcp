@@ -32,7 +32,7 @@ export function registerGet(
     {
       title: "Get project memory",
       description:
-        "Retrieve one known, fixed-scope project memory by its opaque ID.",
+        "Retrieve a known project memory by opaque ID when its exact complete record is needed for a decision, verification, update, or deletion.",
       inputSchema: getInputSchema,
       outputSchema: getToolOutputSchema,
       annotations: readAnnotations,

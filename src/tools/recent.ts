@@ -39,7 +39,7 @@ export function registerRecent(
     {
       title: "List recent project memories",
       description:
-        "Return a deterministic bounded window of recently created active project memories, not complete history.",
+        "Proactively inspect a bounded recent-memory window when project continuity matters but there is no good semantic query; this is not complete history.",
       inputSchema: recentInputSchema,
       outputSchema: recentToolOutputSchema,
       annotations: readAnnotations,

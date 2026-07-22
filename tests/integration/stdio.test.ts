@@ -100,8 +100,9 @@ describe("compiled STDIO MCP server", () => {
       version: "0.1.0",
     });
     expect(client.getInstructions()).toContain(
-      "fixed, project-scoped long-term memory",
+      "Proactively use this server's memory tools",
     );
+    expect(client.getInstructions()).toContain("fixed project scope");
     const capabilities = client.getServerCapabilities();
     expect(capabilities).toBeDefined();
     expect(Object.keys(capabilities ?? {})).toEqual(["tools"]);
@@ -167,8 +168,7 @@ describe("compiled STDIO MCP server", () => {
   });
 
   it("derives automatic scope from the current GitHub origin", async () => {
-    const remote =
-      "https://user:secret@github.com/Yanksi/mem-worker-mcp.git";
+    const remote = "https://user:secret@github.com/Yanksi/mem-worker-mcp.git";
     const identity = deriveGithubIdentity(canonicalizeGithubRemote(remote));
     const upstream = new MockHttpServer([
       {

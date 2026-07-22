@@ -37,7 +37,7 @@ export function registerUpdate(
     {
       title: "Update project memory",
       description:
-        "Revise the content, metadata, or both for a known project memory. Prefer this over adding a contradictory memory.",
+        "Update a known project memory when its fact, decision, constraint, or workflow is corrected or superseded; prefer this over adding a known contradiction.",
       inputSchema: updateInputSchema,
       outputSchema: updateToolOutputSchema,
       annotations: updateAnnotations,

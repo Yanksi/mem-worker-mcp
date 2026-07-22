@@ -35,7 +35,7 @@ export function registerReflect(
     {
       title: "Reflect across project memory",
       description:
-        "Use graph-connected evidence for multi-hop relationship questions when semantic search alone is insufficient.",
+        "Proactively use graph-connected evidence for relationship or multi-hop project questions when semantic search alone is insufficient.",
       inputSchema: reflectInputSchema,
       outputSchema: reflectToolOutputSchema,
       annotations: readAnnotations,

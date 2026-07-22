@@ -31,7 +31,7 @@ export function registerForget(
     {
       title: "Forget project memory",
       description:
-        "Soft-delete one project memory only when the user clearly asks to delete or forget it.",
+        "Forget a project memory when the user's ordinary language shows clear intent to delete or forget it; never delete merely because the model considers it old, duplicate, or low value.",
       inputSchema: forgetInputSchema,
       outputSchema: forgetToolOutputSchema,
       annotations: forgetAnnotations,
