@@ -13,9 +13,10 @@ from another machine.
 
 The next version will be registered once in the user's Codex configuration and
 will derive a private, deterministic project scope from the GitHub `origin`
-remote. The same version will also teach Codex to save high-value, verified
-project knowledge proactively instead of waiting for an explicit "remember"
-request.
+remote. The same version will also teach Codex to orchestrate the full memory
+toolset proactively: recall relevant context, inspect exact records, reflect on
+multi-hop relationships, save high-value learning, revise stale facts, and act
+on clear deletion intent without requiring the user to name a memory tool.
 
 This design preserves the existing seven-tool MCP surface, HTTP contract,
 scope guards, untrusted-memory rules, retry behavior, and opt-in live smoke
@@ -36,6 +37,9 @@ memory guidance.
   metadata limit.
 - Make Codex proactively remember durable, verified, non-obvious knowledge that
   was expensive to obtain.
+- Make Codex proactively use search, get, recent, reflection, update, and forget
+  when their semantic conditions are met, without requiring command-like user
+  wording.
 - Preserve a fully explicit identity mode as a safe fallback.
 - Fail closed whenever the repository scope cannot be established
   unambiguously.
@@ -194,22 +198,51 @@ Diagnostics may record a safe mode label such as `explicit` or `github-origin`
 but must not record paths, remote URLs, canonical repository keys, digests,
 identity values, memory content, or credentials.
 
-## Proactive Automatic Memory
+## Proactive Automatic Memory Orchestration
 
-The MCP cannot independently observe model reasoning; the Codex model must
-decide when to call `memory_remember`. The implementation makes that behavior
-the default through two model-visible MCP layers and one user-global guidance
-layer:
+The MCP cannot independently observe model reasoning or task intent; the Codex
+model must decide when each memory operation is useful. The implementation
+makes proactive orchestration the default through two model-visible MCP layers
+and one user-global guidance layer:
 
-1. Rewrite the MCP server `instructions` so the essential proactive rule,
+1. Rewrite the MCP server `instructions` so the essential proactive workflow,
    project-scope boundary, untrusted-data rule, and credential prohibition are
    self-contained within the first 512 characters.
-2. Update the `memory_remember` title/description to say that the tool should be
-   called proactively after verified, high-value project learning, without
-   waiting for the user to say "remember".
+2. Update all seven tool descriptions to state their semantic trigger and that
+   the model should invoke them without waiting for the user to name the tool.
 3. Append a concise preference to the user's existing `~/.codex/AGENTS.md`
    telling Codex to use available Mem0 tools proactively under the same rules.
    Existing global instructions, including the `graphify` rule, remain intact.
+
+### Automatic tool-selection policy
+
+- `memory_search`: invoke before or during work whenever earlier project
+  decisions, constraints, corrections, preferences, pitfalls, or workflows
+  could materially affect the answer or implementation. Use a targeted semantic
+  query; do not call it mechanically for unrelated or trivial work.
+- `memory_get`: invoke when an exact memory ID is known and the complete record
+  is needed for a decision, verification, update, or deletion. Search results
+  that already contain enough information do not require a redundant get.
+- `memory_recent`: invoke when recent project continuity matters but there is no
+  good semantic query, such as resuming work or checking what changed lately.
+  It is a bounded recency view, not a substitute for targeted search.
+- `memory_reflect`: invoke for relationship or multi-hop questions whose answer
+  should be grounded in stored graph evidence. Do not use it for ordinary
+  single-fact recall, and do not treat a low-confidence no-evidence result as a
+  fact.
+- `memory_remember`: invoke as soon as verified learning is durable, non-obvious,
+  likely to recur, and costly to rediscover. Do not wait for the user to say
+  "remember" and do not pre-search merely to detect duplicates.
+- `memory_update`: invoke when a known stored fact, decision, constraint, or
+  workflow has been corrected or superseded. If the exact memory ID is not
+  already known, locate it with search/get first. Do not add a known
+  contradiction as a separate memory.
+- `memory_forget`: invoke when the user expresses clear semantic intent to
+  delete or forget stored information, even if they never name the tool. Locate
+  the exact record first when necessary. Never delete memory merely because the
+  model considers it old, inconvenient, duplicate, or low value.
+
+### Automatic durable writes
 
 Codex should remember a result as soon as it is verified when it is durable,
 non-obvious, likely to recur, and costly to rediscover. Qualifying categories
@@ -252,10 +285,11 @@ of a memory whose fact has changed, it should still prefer `memory_update` to
 avoid leaving a known contradiction. Otherwise it calls `memory_remember`
 directly.
 
-Before producing a final answer after substantial work, the model performs a
-lightweight memory-value check and saves any qualifying verified lesson it has
-not already submitted in that turn. This is instruction-driven and does not
-force a second turn or a tool call for routine work.
+Before producing a final answer, the model performs a lightweight memory
+workflow check: recall first if earlier project knowledge may still affect the
+result, and save or revise any qualifying verified lesson not already submitted
+in that turn. This is instruction-driven and does not force a second turn or a
+tool call for routine work.
 
 The model must not automatically store:
 
@@ -358,9 +392,10 @@ Development follows test-driven development. Coverage includes:
 - proof that different forks produce different identities;
 - Git discovery timeout, missing Git, missing repository, and missing `origin`;
 - redacted errors that contain no remote, path, credential, digest, or identity;
-- proactive instructions in the first 512 characters and complete automatic
-  memory safety guidance; and
-- updated `memory_remember` description and unchanged seven-tool catalog.
+- proactive orchestration instructions in the first 512 characters and complete
+  automatic memory safety guidance; and
+- updated semantic-trigger descriptions for all operations with an unchanged
+  seven-tool catalog.
 
 ### Integration tests
 
@@ -381,8 +416,12 @@ Development follows test-driven development. Coverage includes:
 - Install the user-level Codex entry, restart Codex, and verify from this
   repository that the remembered complete test command is `pnpm check`.
 - Open a second checkout or worktree and verify it retrieves the same memory.
+- Ask a task whose outcome depends on stored project knowledge and confirm Codex
+  invokes recall without an explicit memory command.
 - Exercise one realistic, verified pitfall scenario and confirm Codex invokes
   `memory_remember` without an explicit user request.
+- Express a correction and a deletion request in ordinary language and confirm
+  Codex selects update and forget without requiring tool names.
 - Confirm the old fixed-scope record remains present after the new-scope copy.
 
 ## Rollout and Rollback
@@ -412,11 +451,14 @@ The change is complete when:
 - forks, malformed remotes, and discovery failures cannot cross scopes;
 - both generated identities are below 64 bytes and never exposed;
 - explicit identity mode remains backward compatible;
-- the MCP and global guidance direct Codex to remember verified high-effort
-  lessons proactively without pre-searching for duplicates;
+- the MCP and global guidance direct Codex to orchestrate all seven memory
+  operations from semantic need rather than command-like user wording;
+- verified high-effort lessons are remembered proactively without client-side
+  duplicate pre-search, while destructive forgetting still requires clear user
+  intent;
 - no Stop hook or transcript parser is installed;
 - the existing memory is available under the new scope while the old copy is
   retained;
 - `pnpm check` passes; and
-- fresh Codex tasks demonstrate both cross-worktree recall and at least one
-  automatic memory write.
+- fresh Codex tasks demonstrate cross-worktree recall, relationship reflection,
+  and at least one automatic memory write.
